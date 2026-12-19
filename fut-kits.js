@@ -220,8 +220,7 @@ window.F1Kits = (() => {
     </svg>`;
   }
 
-  function suit(c, className) {
-    const kit = get(c);
+  function suit(c, className, kit = get(c)) {
     const [paint, trim, accent, cut] = kit.suit;
     const fronts = {
       chevron: "M0 164H413V400L206 292 0 400Z",
@@ -271,9 +270,14 @@ window.F1Kits = (() => {
   }
 
   // Emoji flags don't render on many Windows installations.
+  const flags = new Map();
   function flag(nat) {
+    if (flags.has(nat)) return flags.get(nat);
     const bands = {
-      Austrian: ["#e62638", "white", "#e62638"], Dutch: ["#d12637", "white", "#2152a3"],
+      Monegasque: ["#de1838","#de1838","#fff"], Polish: ["#fff","#fff","#d22440"],
+      Hungarian: ["#cc2635","#fff","#28844a"], Irish: ["#14854b","#fff","#fd7c22"],
+      Russian: ["white", "#184cbd", "#d8363b"], Indian: ["#f99437","white","#138947"],
+      "East German":["#161616","#d30e19","#ffd43b"], Austrian: ["#e62638", "white", "#e62638"], Dutch: ["#d12637", "white", "#2152a3"],
       German: ["#131622", "#e62930", "#ffcb28"], Argentine: ["#72bfff", "white", "#72bfff"],
       French: ["#143d96", "white", "#ee3540"], Italian: ["#009b62", "white", "#dc343f"],
       Belgian: ["black", "#ffdc21", "#df2838"], Spanish: ["#d61833", "#ffcd25", "#d61833"],
@@ -285,17 +289,48 @@ window.F1Kits = (() => {
       Finnish: '<path fill="white" d="M0 0H36V24H0Z"/><path stroke="#143779" stroke-width="6" d="M0 12H36M12 0V24"/>',
       Australian: `<path fill="#122d78" d="M0 0H36V24H0Z"/><g transform="scale(.5)">${union}</g><path fill="white" d="M9 15 12 18 9 21 6 18ZM27 4h2v2h-2zM22 10h2v2h-2zM31 9h2v2h-2zM26 18h2v2h-2zM28 13h1v1h-1z"/>`,
     };
+    designs.Japanese = '<path fill="white" d="M0 0H36V24H0Z"/><circle fill="#bd1434" cx="18" cy="12" r="7"/>';
+    designs.Thai = '<path fill="#d41d37" d="M0 0H36V24H0Z"/><path fill="white" d="M0 4H36V20H0Z"/><path fill="#232953" d="M0 8H36V16H0Z"/>';
+    designs.Canadian = '<path fill="#df1725" d="M0 0H36V24H0Z"/><path fill="white" d="M8 0H28V24H8Z"/><path fill="#df1725" d="M18 3L21 10 25 8 24 12 27 13 20 17 18 16 16 17 9 13 12 12 11 8 15 10ZM17 15H19V21H17Z"/>';
+    designs["New Zealander"] = '<path fill="#11296b" d="M0 0H36V24H0Z"/><g transform="scale(.5)">' + union + '</g><path fill="#f7324b" stroke="white" stroke-width=".5" d="M25 4l2 2-2 2-2-2ZM21 9l2 2-2 2-2-2ZM31 8l2 2-2 2-2-2ZM26 16l2 2-2 2-2-2Z"/>';
+    const stripeField = (base,accent) => `<path fill="${base}" d="M0 0H36V24H0Z"/><path fill="${accent}" d="M0 12H36V24H0Z"/>`;
+    const crossField = (base,accent) => stripeField(base,base) + `<path stroke="${accent}" stroke-width="4" d="M0 12H36M12 0V24"/>`;
+    const star = '<path fill="white" d="M6 2 7.3 5H11L8 7.3 9 11 6 8.6 3 11 4 7.3 1 5H4.7Z"/>';
+    const stripes = (a,b) => stripeField(a,a) + `<path stroke="${b}" stroke-width="2" d="M0 3H36M0 7H36M0 11H36M0 15H36M0 19H36M0 23H36"/>`;
+    const sun = '<circle cx="6" cy="6" r="3.5" fill="#ffdd33"/>';
+    designs.Danish = crossField("#d51d3d","white");
+    designs.Swedish = crossField("#0067ad","#ffda23");
+    designs.Mexican = '<path fill="#00785b" d="M0 0H12V24H0Z"/><path fill="white" d="M12 0H24V24H12Z"/><path fill="#d52436" d="M24 0H36V24H24Z"/><circle fill="#a88a4b" cx="18" cy="12" r="3"/>';
+    designs.Chinese = stripeField("#dd1827","#dd1827") + '<g fill="#ffdd24"><path d="M7 3 8 7H12L9 9 10 13 7 11 4 13 5 9 2 7H6Z"/><path d="M13 2h2v2h-2zM16 5h2v2h-2zM16 9h2v2h-2zM13 12h2v2h-2z"/></g>';
+    designs.Swiss = stripeField("#ea131c","#ea131c") + '<path stroke="white" stroke-width="5" d="M10 12H26M18 4V20"/>';
+    designs.Indonesian = stripeField("#dd1421","white");
+    designs.Czech = stripeField("white","#d71f36") + '<path fill="#164581" d="M0 0L18 12 0 24Z"/>';
+    designs.Chilean = stripeField("white","#e52435") + '<path fill="#163fa9" d="M0 0H12V12H0Z"/>' + star;
+    designs.Colombian = stripeField("#ffdc1b","#1a48ad") + '<path fill="#da1426" d="M0 18H36V24H0Z"/>';
+    designs.Venezuelan = '<path fill="#ffcf18" d="M0 0H36V24H0Z"/><path fill="#124098" d="M0 8H36V16H0Z"/><path fill="#ce133b" d="M0 16H36V24H0Z"/><path stroke="white" stroke-dasharray="1 1.5" stroke-width="1.5" d="M9 14Q18 7 27 14"/>';
+    designs.Uruguayan = stripes("white","#2668bc") + '<path fill="white" d="M0 0H12V12H0Z"/>' + sun;
+    designs.Malaysian = stripes("#d81c35","white") + '<path fill="#153677" d="M0 0H18V14H0Z"/>' + sun + '<circle fill="#153677" cx="7.5" cy="6" r="3"/><circle fill="#ffdd33" cx="12" cy="6" r="2"/>';
+    designs.American = stripes("#c81e43","white") + '<path fill="#1e3d80" d="M0 0H16V14H0Z"/><path stroke="white" stroke-dasharray="1 2" stroke-width="1" d="M2 3H16M2 7H16M2 11H16M3 5H15M3 9H15"/>';
+    designs.Portuguese = '<path fill="#006035" d="M0 0H14V24H0Z"/><path fill="#dc1929" d="M14 0H36V24H14Z"/><circle cx="14" cy="12" r="5" fill="#ffd739"/><path fill="white" stroke="#dc1929" d="M11 9H17V13L14 16 11 13Z"/>';
+    designs.Liechtensteiner = stripeField("#123e85","#cc1c31") + '<path fill="#ffd24d" d="M3 4L6 6 8 3 10 6 13 4 11 10H5Z"/>';
+    designs.Rhodesian = '<path fill="#087446" d="M0 0H36V24H0Z"/><path fill="white" d="M12 0H24V24H12Z"/><path fill="#c6a337" d="M14 9H22V14L18 17 14 14Z"/>';
+    designs["South African"] = stripeField("#df292a","#164298") + '<path fill="none" stroke="white" stroke-width="9" d="M0 0L18 12 0 24M18 12H36"/><path fill="none" stroke="#008552" stroke-width="6" d="M0 0L18 12 0 24M18 12H36"/><path fill="#111" stroke="#ffca21" stroke-width="2" d="M-2 4L9 12-2 20Z"/>';
     let field = designs[nat];
     if (bands[nat]) {
       const [x, y, z] = bands[nat];
       field = `<path fill="${x}" d="M0 0H36V24H0Z"/>` +
-        (["French", "Italian", "Belgian"].includes(nat)
+        (["French", "Italian", "Belgian", "Irish"].includes(nat)
           ? `<path fill="${y}" d="M12 0H24V24H12Z"/><path fill="${z}" d="M24 0H36V24H24Z"/>`
           : `<path fill="${y}" d="M0 8H36V16H0Z"/><path fill="${z}" d="M0 16H36V24H0Z"/>`);
+      if (nat === "Monegasque" || nat === "Polish") field += `<path fill="${z}" d="M0 12H36V24H0Z"/>`;
+      if (nat === "Indian") field += '<circle cx="18" cy="12" r="2.8" fill="none" stroke="#142980"/>';
+      if (nat === "East German") field += '<circle cx="18" cy="12" r="4" stroke="#ffd439" fill="#ad2222"/>';
       if (nat === "Argentine") field += '<circle cx="18" cy="12" r="2.7" fill="#f3a927"/>';
       if (nat === "Spanish") field += '<path d="M0 6H36V18H0Z" fill="#ffcd25"/><path d="M8 9H13V14L10 16 8 14Z" fill="#be3031"/>';
     }
-    return field ? `<svg class="fut-kit-flag" aria-hidden="true" viewBox="0 0 36 24">${field}</svg>` : "";
+    const svg = field ? `<svg class="fut-kit-flag" aria-hidden="true" viewBox="0 0 36 24">${field}</svg>` : "";
+    flags.set(nat, svg);
+    return svg;
   }
 
   return { get, suit, helmet, flag };

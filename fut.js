@@ -151,6 +151,23 @@
     { team: "Racing Bulls", color: "#6692FF", drivers: ["L. Lawson", "I. Hadjar"], rating: 75 },
   ];
 
+  // A signed driver cannot occupy a second seat on the same grid.
+  function rivalGrid() {
+    const signed = new Set([state.d1, state.d2]);
+    const reserves = ["bottas", "perez", "hulkenberg", "bortoleto"].filter(id => !signed.has(id));
+    return AI_RIVALS.map(team => ({
+      ...team, drivers:team.drivers.map(name => {
+        let id = window.F1Finale.ai[name];
+        if (signed.has(id)) {
+          id = reserves.shift();
+          const parts = cardById.get(id).n.split(" ");
+          name = parts[0][0] + ". " + parts.at(-1);
+        }
+        return {name, id};
+      })
+    }));
+  }
+
   // Mandatory 2-stop high-degradation circuits
   const TWO_STOP_CIRCUITS = new Set(["bahrain", "lusail", "silverstone", "barcelona", "suzuka", "spa"]);
 
@@ -442,6 +459,24 @@
     }
   }
 
+  const studioBadge = c => window.F1Finale.badge(c.nat);
+  const careerYears = c => c.yrs.length ? c.yrs[0] + "–" + c.yrs.at(-1) : "—";
+  function studioStats(c) {
+    return `<div class="ut-attributes">${Object.entries(c.stats).map(([key,value]) =>
+      `<span>${key.toUpperCase()}<b>${value}</b></span>`).join("")}</div>`;
+  }
+  function studioRarity(c) {
+    const tier = tiers[rarityOf(c)];
+    return `<span class="ut-rating" style="--tier:${tier.color}"><b>${ratingOf(c)}</b>${tier.label}</span>`;
+  }
+  function studioHeader(title, tag, action) {
+    return `<header class="ut-heading"><div><small>${tag}</small><h2>${title}</h2></div>${action}</header>`;
+  }
+  function studioGo(futTab) {
+    if (typeof window.openPaddockGame === "function") window.openPaddockGame("fut", {futTab});
+    else window.switchFutTab(futTab);
+  }
+
   function renderSquadTab() {
     const c1 = getEffectiveCard(state.d1);
     const c2 = getEffectiveCard(state.d2);
@@ -457,56 +492,51 @@
       { key: "weather", name: "Weather & Strategy Lab", desc: "More accurate rain forecast & lower variance" },
     ];
 
-    contentEl.innerHTML = `
-      <div class="fut-scroll-pane">
-      <div class="fut-grid-2">
-        <div class="cq-card" style="max-width:100%;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <h3 style="font-size:15px;margin:0;">Active Driver Lineup (Team OVR: ${computeTeamOvr()})</h3>
-            <div style="display:flex;gap:6px;">
-              <button type="button" class="ctrl-btn" id="squad-swap-seats" style="padding:4px 10px;font-size:11.5px;">Swap D1 / D2</button>
-              <button type="button" class="ctrl-btn" id="squad-open-camp" style="padding:4px 10px;font-size:11.5px;">Change Lineup →</button>
-            </div>
+    const seat = (c,slot,color) => `<div class="ut-seat" style="--trim:${color}">
+      <div class="ut-seat-meta"><span>D${slot}</span>${studioRarity(c)}</div>
+      <div class="ut-bay"><strong>${esc(kitArt.get(c).code)}</strong>${kitArt.suit(c,"ut-figure")}</div>
+      <button class="ut-driver-name" data-seat="${c.id}" title="Open dossier">${studioBadge(c)} ${esc(c.n)} <span>↗</span></button>
+      <small>${esc(c.trait || kitArt.get(c).team)} · ${careerYears(c)}</small>
+      ${studioStats(c)}
+    </div>`;
+    const power = Object.values(state.rd).reduce((a,b) => a + b, 0);
+    contentEl.innerHTML = `<div class="ut-studio garage">
+      ${studioHeader("My Garage", `Season ${state.season}   /   ${state.titlesWon} titles`,
+        `<div class="ut-actions"><button id="squad-preview">Podium preview</button>
+        <button id="squad-race" class="ut-primary">Race weekend →</button></div>`)}
+      <div class="ut-workshop">
+        <section class="ut-lineup">
+          <div class="ut-subhead"><h3>Race seats</h3><span>Team OVR <b>${computeTeamOvr()}</b></span></div>
+          <div class="ut-pair">${seat(c1,1,"#69f6d5")}${seat(c2,2,"#ffcf65")}</div>
+          <div class="ut-chem">
+            <div class="ut-subhead"><h3>Chemistry</h3><b>${chem.pct}%</b></div>
+            <div class="ut-meter"><i style="width:${chem.pct}%"></i></div>
+            <small>${chem.links.map(esc).join("  ·  ")}</small>
           </div>
-          <div class="fut-grid-2" style="grid-template-columns:1fr 1fr;">
-            <div>
-              <div style="font-size:11px;font-weight:800;color:#38d9c0;margin-bottom:4px;">SEAT D1</div>
-              ${c1 ? renderCardHtml(c1) : ""}
-            </div>
-            <div>
-              <div style="font-size:11px;font-weight:800;color:#f5d061;margin-bottom:4px;">SEAT D2</div>
-              ${c2 ? renderCardHtml(c2) : ""}
-            </div>
+          <div class="ut-actions"><button id="squad-swap-seats">⇄ Swap seats</button><button id="squad-open-camp">Change lineup →</button></div>
+        </section>
+        <section class="ut-lab">
+          <div class="ut-blueprint">
+            <div><small>Development</small><h3>Wind tunnel</h3><p>${power} / 60 upgrades</p></div>
+            ${window.F1Finale.racer("#6af8cf")}
           </div>
-          <div class="cq-clue" style="font-size:12px;">
-            <strong>Chemistry (${chem.pct}%):</strong> ${chem.links.map(esc).join(" • ")}
-          </div>
-        </div>
-
-        <div class="fut-wind-banner">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <h3 style="font-size:15px;">F1 Car Wind Tunnel & R&D</h3>
-            <span class="dir-card-meta">Titles Won: 🏆 ${state.titlesWon}</span>
-          </div>
-          ${DEPTS.map((dep) => {
-            const lvl = state.rd[dep.key] || 1;
-            const cost = rdCost(lvl);
-            return `
-              <div class="fut-rd-row">
-                <div>
-                  <strong>${dep.name} <span style="color:var(--draw-color);">Lv.${lvl}/10</span></strong><br>
-                  <small style="color:var(--text-secondary);">${dep.desc}</small>
-                </div>
-                <button class="ctrl-btn primary" data-rd="${dep.key}" ${lvl >= 10 || state.coins < cost ? "disabled style='opacity:0.45'" : ""}>
-                  ${lvl >= 10 ? "MAX" : `${cost.toLocaleString()} 🪙`}
-                </button>
+          <div class="ut-lab-grid">${DEPTS.map(dep => {
+            const lvl = state.rd[dep.key] || 1, cost = rdCost(lvl);
+            return `<div class="ut-project">
+              <div><h4>${dep.name} <span>LV ${lvl}</span></h4>
+                <small>${dep.desc}</small>
+                <div class="ut-meter"><i style="width:${10 * lvl}%"></i></div>
               </div>
-            `;
-          }).join("")}
-        </div>
+              <button data-rd="${dep.key}" ${lvl >= 10 || state.coins < cost ? "disabled" : ""}
+                aria-label="Upgrade ${dep.name} for ${cost} coins">${lvl >= 10 ? "MAX" : `↑ ${cost.toLocaleString()} <em class="ut-coin"></em>`}</button>
+            </div>`;
+          }).join("")}</div>
+        </section>
       </div>
-      </div>
-    `;
+    </div>`;
+    document.getElementById("squad-preview").onclick = () => previewPodium(state.d1);
+    document.getElementById("squad-race").onclick = () => studioGo("season");
+    contentEl.querySelectorAll("[data-seat]").forEach(btn => btn.onclick = () => openLegendShowcase(getEffectiveCard(btn.dataset.seat)));
 
     const swapBtn = document.getElementById("squad-swap-seats");
     if (swapBtn) {
@@ -1478,6 +1508,8 @@
   function getFilteredMarketCards() {
     const q = norm(marketQuery);
     const ownedSet = marketHideOwned ? new Set(state.club) : null;
+    const prices = new Map((state.marketDeals || []).map(d => [d.id,d.price]));
+    const price = c => prices.get(c.id) || c.marketPrice;
     const filtered = allCards.filter((c) => {
       if (marketTier && c.tier !== marketTier) return false;
       if (ownedSet && ownedSet.has(c.id)) return false;
@@ -1485,11 +1517,35 @@
       return true;
     });
     if (marketSort === "ovr_asc") filtered.sort((a, b) => a.baseOvr - b.baseOvr || a.n.localeCompare(b.n));
-    else if (marketSort === "price_asc") filtered.sort((a, b) => a.marketPrice - b.marketPrice || b.baseOvr - a.baseOvr);
-    else if (marketSort === "price_desc") filtered.sort((a, b) => b.marketPrice - a.marketPrice || b.baseOvr - a.baseOvr);
+    else if (marketSort === "price_asc") filtered.sort((a, b) => price(a) - price(b) || b.baseOvr - a.baseOvr);
+    else if (marketSort === "price_desc") filtered.sort((a, b) => price(b) - price(a) || b.baseOvr - a.baseOvr);
     else if (marketSort === "name") filtered.sort((a, b) => a.n.localeCompare(b.n));
     else filtered.sort((a, b) => b.baseOvr - a.baseOvr || b.w - a.w || a.n.localeCompare(b.n));
     return filtered;
+  }
+
+  function transferButton(c, price, owned) {
+    return `<button type="button" class="ut-price" data-buy-driver="${c.id}" data-buy-price="${price}"
+      ${owned || state.coins < price ? "disabled" : ""} title="${owned ? "In your garage" : state.coins < price ? "Not enough coins" : "Negotiate transfer"}">
+      ${owned ? "Owned ✓" : `${price.toLocaleString()} <em class="ut-coin"></em>`}
+    </button>`;
+  }
+
+  function displayOffer({c,price}) {
+    const kit = kitArt.get(c), owned = state.club.includes(c.id);
+    const feature = document.getElementById("mkt-spotlight");
+    feature.style.setProperty("--paint", kit.shell[0]);
+    feature.innerHTML = `<div class="ut-feature-art">${kitArt.helmet(kit)}</div>
+      <div class="ut-feature-info">
+        <small>Featured signing  /  −${Math.round(100*(1-price/c.marketPrice))}%</small>
+        <h3>${esc(c.n)}</h3>
+        <div class="ut-byline">${studioBadge(c)} ${esc(kit.team)} · ${careerYears(c)}</div>
+        ${studioStats(c)}
+        <div class="ut-actions">${transferButton(c, price, owned)}
+          <del>${c.marketPrice.toLocaleString()}</del><button data-scout>Scout ↗</button></div>
+      </div>`;
+    feature.querySelector("[data-scout]").onclick = () => openLegendShowcase(owned ? getEffectiveCard(c.id) : previewCard(c));
+    bindBuyButtons(feature);
   }
 
   function renderMarketGridInto(gridEl, footerEl) {
@@ -1499,10 +1555,21 @@
     if (!shown.length) {
       gridEl.innerHTML = `<div class="fut-empty-state">No drivers match your filter.</div>`;
     } else {
-      gridEl.innerHTML = shown.map((c) => renderCardHtml(c, { buyPrice: c.marketPrice })).join("");
+      const owned = new Set(state.club);
+      const offers = new Map((state.marketDeals || []).map(d => [d.id,d.price]));
+      gridEl.innerHTML = shown.map(c => `<div class="ut-market-row">
+        ${studioRarity(c)}
+        <button class="ut-list-driver" data-scout="${c.id}">${studioBadge(c)}
+          <span>${esc(c.n)} <small>${esc(kitArt.get(c).team)} · ${careerYears(c)}</small></span></button>
+        ${studioStats(c)}
+        ${transferButton(c, offers.get(c.id) || c.marketPrice, owned.has(c.id))}
+      </div>`).join("");
+      gridEl.querySelectorAll("[data-scout]").forEach(b => b.onclick = () => {
+        const id = b.dataset.scout;
+        openLegendShowcase(owned.has(id) ? getEffectiveCard(id) : previewCard(cardById.get(id)));
+      });
     }
     bindBuyButtons(gridEl);
-    bindHoloTilt(gridEl);
     if (footerEl) {
       const rem = list.length - shown.length;
       footerEl.innerHTML = `
@@ -1705,22 +1772,20 @@
       return c ? { c, price: dl.price } : null;
     }).filter(Boolean);
 
-    contentEl.innerHTML = `
-      <div class="fut-scroll-pane" style="display:flex;flex-direction:column;gap:12px;">
-      <div class="cq-card" style="max-width:100%;">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-          <h3 style="font-size:15px;">🔥 Featured Paddock Deals (Discounted)</h3>
-          <button type="button" class="ctrl-btn" id="mkt-refresh" ${state.coins < 150 ? "disabled style='opacity:0.45'" : ""}>Refresh Deals (150 🪙)</button>
-        </div>
-        <div class="fut-cards-grid" id="mkt-deals">
-          ${deals.map(({ c, price }) => renderCardHtml(c, { buyPrice: price })).join("")}
-        </div>
-      </div>
-
-      <div class="cq-card" style="max-width:100%;">
-        <div class="dir-filter-row">
-          <input id="mkt-search" type="text" value="${esc(marketQuery)}" placeholder="Search name, code, team, nationality (e.g. Senna, VER, Ferrari)..." />
-          <select id="mkt-tier">
+    contentEl.innerHTML = `<div class="ut-studio market">
+      ${studioHeader("Brand Central","Driver market   /   Weekend offers",
+        `<button id="mkt-refresh" ${state.coins < 150 ? "disabled" : ""}>Refresh offers · 150 <em class="ut-coin"></em></button>`)}
+      <section class="ut-merch" ${deals.length ? "" : "hidden"}>
+        <div id="mkt-spotlight"></div>
+        <div id="mkt-deals">${deals.map(({c,price},i) => `<button class="ut-offer" data-offer="${i}" aria-pressed="${i===0}">
+            <b style="color:${tiers[rarityOf(c)].color}">${c.baseOvr}</b>
+            <span>${esc(c.n)}</span><small>−${Math.round(100*(1-price/c.marketPrice))}%</small>
+            <strong>${state.club.includes(c.id) ? "Owned ✓" : price.toLocaleString()}</strong>
+          </button>`).join("")}</div>
+      </section>
+      <div class="ut-filters">
+          <input id="mkt-search" aria-label="Search transfer market" type="search" value="${esc(marketQuery)}" placeholder="Search drivers, teams, countries…" />
+          <select id="mkt-tier" aria-label="Transfer tier">
             <option value="">All Tiers</option>
             <option value="icon" ${marketTier === "icon" ? "selected" : ""}>ICON (91+)</option>
             <option value="hero" ${marketTier === "hero" ? "selected" : ""}>HERO (84–90)</option>
@@ -1728,7 +1793,7 @@
             <option value="silver" ${marketTier === "silver" ? "selected" : ""}>SILVER (68–74)</option>
             <option value="bronze" ${marketTier === "bronze" ? "selected" : ""}>BRONZE (&lt;68)</option>
           </select>
-          <select id="mkt-sort">
+          <select id="mkt-sort" aria-label="Sort drivers">
             <option value="ovr_desc" ${marketSort === "ovr_desc" ? "selected" : ""}>Sort: Highest OVR</option>
             <option value="ovr_asc" ${marketSort === "ovr_asc" ? "selected" : ""}>Sort: Lowest OVR</option>
             <option value="price_asc" ${marketSort === "price_asc" ? "selected" : ""}>Sort: Cheapest</option>
@@ -1739,9 +1804,8 @@
             <input type="checkbox" id="mkt-hide-owned" ${marketHideOwned ? "checked" : ""} /> Hide Owned
           </label>
         </div>
-        <div class="fut-cards-grid" id="mkt-grid"></div>
+        <div class="ut-roster" id="mkt-grid"></div>
         <div class="fut-catalog-footer" id="mkt-footer"></div>
-      </div>
       </div>
     `;
 
@@ -1756,7 +1820,12 @@
       });
     }
     const mktDeals = document.getElementById("mkt-deals");
-    if (mktDeals) bindBuyButtons(mktDeals);
+    if (deals.length) displayOffer(deals[0]);
+    mktDeals.querySelectorAll("[data-offer]").forEach(b => b.onclick = () => {
+      mktDeals.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed","false");
+      b.setAttribute("aria-pressed","true");
+      displayOffer(deals[Number(b.dataset.offer)]);
+    });
 
     const mktGrid = document.getElementById("mkt-grid");
     const mktFooter = document.getElementById("mkt-footer");
@@ -2410,6 +2479,7 @@
   }
 
   function clearOverlayHost() {
+    window.F1Finale.close();
     stopBroadcastIntro();
     const host = document.getElementById("rw-radio-host");
     if (host) host.innerHTML = "";
@@ -2773,6 +2843,23 @@
     if (available.length) startShiftChallenge(available.sort((a,b) => a.ers - b.ers)[0]);
   }
 
+  // Rotates with the round, so opening the same weekend keeps its objective.
+  function raceTarget() {
+    const strong = computeTeamOvr() >= 88;
+    const goal = strong ? 3 : 10;
+    const objectives = [
+      {label:"Land a purple pit stop", met:() => rw.perfectStop},
+      {label:strong ? "Score with both cars" : "Finish with both cars", met:cars => cars.filter(c => !strong || c.racePts > 0).length === 2},
+      {label:"Win or gain 2 places", met:cars => cars.some(c => {
+        const pos = rw.cars.indexOf(c) + 1;
+        return pos === 1 || c.gridPos - pos >= 2;
+      })},
+      {label:"Finish in the top " + goal, met:cars => cars.some(c => rw.cars.indexOf(c) < goal)},
+      {label:"Both cars finish penalty-free", met:cars => cars.length === 2 && cars.every(c => !c.penaltyText && !c.timePenalty)}
+    ];
+    return objectives[(state.raceIdx + state.season - 1) % objectives.length];
+  }
+
   function initRaceWeekend() {
     weekend.cancel();
     weekend.silence();
@@ -2810,6 +2897,7 @@
       raceTimeSec: 0,
       leaderLap: 1,
       trackLut: buildTrackLut(circuit.svgPath),
+      target:raceTarget(),
       qualiStrat: "clean", // clean | late | tow
       quali: null,
       startTyreD1: startWet >= 68 ? "W" : startWet >= 28 ? "I" : "S",
@@ -2861,7 +2949,7 @@
 
     rw.cars.push(
       makeCar({
-        key: "D1", isPlayer: true, name: c1.n, short: c1.n.split(" ").pop().slice(0, 3).toUpperCase(),
+        key: "D1", cardId: c1.id, isPlayer: true, name: c1.n, short: c1.n.split(" ").pop().slice(0, 3).toUpperCase(),
         team: "Your F1 Team", color: "#38d9c0",
         qua: c1.stats.qua + aeroBonus + chemBonus,
         rac: c1.stats.rac + engBonus + chemBonus,
@@ -2874,7 +2962,7 @@
     );
     rw.cars.push(
       makeCar({
-        key: "D2", isPlayer: true, name: c2.n, short: c2.n.split(" ").pop().slice(0, 3).toUpperCase(),
+        key: "D2", cardId: c2.id, isPlayer: true, name: c2.n, short: c2.n.split(" ").pop().slice(0, 3).toUpperCase(),
         team: "Your F1 Team", color: "#f5d061",
         qua: c2.stats.qua + aeroBonus + chemBonus,
         rac: c2.stats.rac + engBonus + chemBonus,
@@ -2886,12 +2974,12 @@
       })
     );
 
-    AI_RIVALS.forEach((ai) => {
-      ai.drivers.forEach((dn, idx) => {
+    rivalGrid().forEach((ai) => {
+      ai.drivers.forEach(({name:dn, id}, idx) => {
         const defT = startWet >= 68 ? "W" : startWet >= 28 ? "I" : idx === 0 ? "S" : "M";
         rw.cars.push(
           makeCar({
-            key: dn, isPlayer: false, name: dn, short: dn.split(" ").pop().slice(0, 3).toUpperCase(),
+            key: dn, cardId: id, isPlayer: false, name: dn, short: dn.split(" ").pop().slice(0, 3).toUpperCase(),
             team: ai.team, color: ai.color,
             base: ai.rating, driverSkill: idx === 0 ? 2 : -1,
             offset: (idx ? 1 : -1) + Math.floor(Math.random() * 2),
@@ -3578,6 +3666,7 @@
       }
     }
     pushRaceLog("START · " + result.text, "radio");
+    pushRaceLog("TARGET · " + rw.target.label + " · +40 TP", "info");
     rw.lastLeaderKey = getSortedCars().find((c) => !c.dnf)?.key || null;
     rw.greenClearUntil = 0;
     rw.pitFeed = [];
@@ -3673,6 +3762,7 @@
     let resCls = "res-slow";
     if (distFromCenter <= greenWidth * 0.28 && target && !target.dnf) {
       target.laps += 1 / 76;
+      rw.perfectStop = true;
       resText = "Purple 1.9s Stop (1.0s gained)";
       resCls = "res-perfect";
       pushRaceLog(`⚡ PURPLE 1.9s PIT STOP for ${target.short}! (1.0s gained)`, "pit");
@@ -3785,13 +3875,65 @@
     renderPitStopOverlay();
   }
 
+  // One last-lap call. Choose the closest actual battle, or chase fastest lap.
+  function finalSectorCall() {
+    if (rw.finalCalled || rw.paused || rw.flag !== "GREEN" || rw.activeRadio || rw.pitWindow) return;
+    const field = getSortedCars().filter(c => !c.dnf);
+    if (!field.length || field[0].laps > rw.totalLaps - .68) return;
+    const eligible = c => c.inPitTimer <= 0 && !c.pitQueue;
+    const players = field.filter(c => c.isPlayer && eligible(c));
+    if (!players.length) return;
+    let car = players[0], rival = null, gap = Infinity;
+    for (const driver of players) {
+      const i = field.indexOf(driver);
+      for (const other of [field[i - 1], field[i + 1]]) {
+        if (!other || other.isPlayer || !eligible(other)) continue;
+        const delta = 76 * (other.laps - driver.laps);
+        if (Math.abs(delta) <= 3.2 && Math.abs(delta) < Math.abs(gap)) {
+          car = driver; rival = other; gap = delta;
+        }
+      }
+    }
+    const attack = rival && gap > 0;
+    const pos = field.indexOf(car) + 1;
+    const wet = rw.wetness >= 26;
+    const width = Math.max(8, 18 - 2 * rw.level.index - (wet ? 2 : 0) - (car.wear >= 60 ? 2 : 0));
+    const battle = {car, rival, gap, pos, width, target:65 + Math.random() * 15, duration:2100 - 165 * rw.level.index};
+    const boost = Math.min(20, Math.floor(car.ers));
+    const choices = [
+      {title:"Take the apex", sub:"Time your braking · Gain up to 2.4 s or lose up to 1.2 s"},
+      ...(boost >= 10 ? [{title:`Deploy ERS · −${boost}%`, sub:`Gain ${(boost * .05).toFixed(1)} s on the straight`,
+        action:() => applyFinalMove(battle, {gain:boost * .05, label:"ERS burst", cost:boost})}] : []),
+      {title:"Hold the racing line",sub:"No risk · Keep your current pace",action:() => applyFinalMove(battle, {gain:0, label:"Clean line"})}
+    ];
+    rw.finalCalled = true;
+    openRadioDecision({
+      battle, call:rival ? attack ? "duelFinal" : "defendFinal" : "purpleFinal",
+      badge:"FINAL LAP  /  " + (rival ? "HEAD TO HEAD" : "TIME ATTACK"),
+      title: rival ? (attack ? `Attack P${pos - 1}` : `Defend P${pos}`) : pos === 1 ? "Chase the fastest lap" : "Maximise the final sector",
+      body:`${car.name} · ${wet ? "Wet" : "Dry"} track · ${Math.round(car.wear)}% wear · ${Math.floor(car.ers)}% ERS`,
+      color:rival ? car.color : "#c79cff", choices
+    });
+  }
+
+  function applyFinalMove(battle, {gain,label,cost = 0}) {
+    const {car,rival} = battle;
+    if (rw.finalMove) return;
+    car.ers = Math.max(0,car.ers - cost);
+    // Spread the delta across the next green sector. No jumps in track position.
+    rw.finalMove = {car, rival, gain, label, left:4.5};
+    const report = label + (gain ? " · " + Math.abs(gain).toFixed(1) + (gain > 0 ? " s gained" : " s lost") : "");
+    pushRaceLog(car.short + " · " + report, "radio");
+    if (battle.pending) radio(gain > 0 ? "good" : "miss", 3);
+  }
+
   function renderRadioOverlay() {
     const host = document.getElementById("rw-radio-host");
     if (!host || !rw || !rw.activeRadio) return;
     const r = rw.activeRadio;
     host.innerHTML = `
       <div class="rw-radio-overlay">
-        <div class="rw-radio-card" style="--radio-col:${r.color || "#f5d061"};">
+        <div class="rw-radio-card${r.battle ? " ut-duel-card" : ""}" style="--radio-col:${r.color || "#f5d061"};">
           <div class="rw-radio-head">
             <span class="rw-radio-badge">${esc(r.badge || "🎧 PIT WALL RADIO")}</span>
             <div class="rw-radio-waves"><span></span><span></span><span></span><span></span><span></span></div>
@@ -3799,6 +3941,7 @@
           </div>
           <div class="rw-radio-title">${esc(r.title)}</div>
           <div class="rw-radio-body">${esc(r.body)}</div>
+          ${r.battle ? window.F1Finale.duelView(r.battle) : ""}
           <div class="rw-radio-choices">
             ${r.choices
               .map(
@@ -3814,7 +3957,15 @@
         </div>
       </div>
     `;
+    if (r.battle) {
+      window.F1Finale.bindDuel(host, r.battle, battle => {
+        if (rw?.activeRadio !== r) return;
+        applyFinalMove(battle, battle.result);
+        closeRadioDecision();
+      });
+    }
     host.querySelectorAll("[data-radio-choice]").forEach((btn) => {
+      if (r.battle && btn.dataset.radioChoice === "0") return;
       btn.addEventListener("click", () => {
         const idx = Number(btn.dataset.radioChoice);
         const choice = r.choices[idx];
@@ -4292,6 +4443,12 @@
         else speedMul = 0.56;
       }
 
+      const move = rw.finalMove;
+      if (move?.car === c && move.left > 0 && rw.flag === "GREEN" && !c.inPitTimer) {
+        const part = Math.min(simDt, move.left);
+        speedMul += move.gain * BASE_LAP_SEC / (76 * 4.5) * (part / simDt);
+        move.left -= part;
+      }
       c.laps += lapFracPerSec * speedMul * simDt;
       const newLapInt = Math.floor(c.laps);
 
@@ -4373,6 +4530,7 @@
               if (isPen) {
                 const reason = Math.random() < 0.65 ? "TRACK LIMITS" : "LEAVING THE TRACK & GAINING AN ADVANTAGE";
                 c.laps -= 5 / 76;
+                c.timePenalty = true;
                 pushRaceLog(`⚖️ FIA STEWARDS: 5-second time penalty for ${c.short} (${reason}).`, "fia");
                 pushF1BroadcastPopup({
                   kind: "stewards",
@@ -4446,16 +4604,19 @@
         if (rw.leaderLap <= rw.totalLaps) {
           checkStrategicRadios(rw.leaderLap);
           maybeChallenge();
-          if (rw.leaderLap === rw.totalLaps) radio("last");
+          if (rw.leaderLap === rw.totalLaps && rw.flag !== "GREEN") radio("last");
         }
       }
-      // Race finish check when leader completes totalLaps (or all player cars DNF)
-      const allPlayersDnf = (!d1 || d1.dnf) && (!d2 || d2.dnf);
-      if (leaderCar.laps >= rw.totalLaps || allPlayersDnf) {
-        finishLiveRace();
-        return;
+      if (rw.leaderLap === rw.totalLaps && !rw.finalCalled) finalSectorCall();
+      // Let the remaining field complete pit stops and the full race after a double retirement.
+      if (d1?.dnf && d2?.dnf && !rw.autoFinish) {
+        rw.autoFinish = true;
+        rw.speedMult = 4;
+        contentEl.querySelectorAll("[data-spd]").forEach(b => b.classList.toggle("active-mode", b.dataset.spd === "4"));
+        pushRaceLog("Both cars retired · Following the field at 4×", "fia");
       }
-    }
+      if (leaderCar.laps >= rw.totalLaps) finishLiveRace();
+    } else finishLiveRace();
   }
 
   // Paint changing car positions separately from the track. CSS sizes the
@@ -4766,6 +4927,7 @@
   });
 
   document.addEventListener("keydown", (e) => {
+    if (document.querySelector("dialog.victory[open]")) return;
     const viewFut = document.getElementById("view-fut");
     const futVisible = viewFut && !viewFut.classList.contains("hidden");
     const inInput = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
@@ -4831,6 +4993,7 @@
   });
 
   function finishLiveRace() {
+    if (rw?.phase !== "racing") return;
     stopRaceLoop();
     stopMinigameLoop();
     F1Music.fadeOutRace(1100);
@@ -4865,7 +5028,6 @@
     });
 
     rw.cars.sort((a, b) => b.finalScore - a.finalScore);
-    radio(rw.cars[0].isPlayer && !rw.cars[0].dnf ? "win" : "flag", 4);
 
     const ptsTable = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
     rw.cars.forEach((c, idx) => {
@@ -4894,9 +5056,10 @@
     const bestNum = Math.min(typeof d1Rank === "number" ? d1Rank : 20, typeof d2Rank === "number" ? d2Rank : 20);
     const bothPoints = typeof d1Rank === "number" && d1Rank <= 10 && typeof d2Rank === "number" && d2Rank <= 10;
     const podiumBonus = bestNum <= 3 ? 180 : 0;
-    const flBonus = rw.fastestLap.key === "D1" || rw.fastestLap.key === "D2" ? 120 : 0;
+    const flBonus = rw.cars.some(c => c.isPlayer && !c.dnf && c.key === rw.fastestLap.key) ? 120 : 0;
     const coinsWon = Math.max(320, 900 - (bestNum - 1) * 30) + podiumBonus + (bothPoints ? 180 : 0) + flBonus;
-    const tpWon = Math.max(75, 180 - (bestNum - 1) * 6) + (bothPoints ? 35 : 0);
+    const targetBonus = rw.target.met(rw.cars.filter(c => c.isPlayer && !c.dnf)) ? 40 : 0;
+    const tpWon = Math.max(75, 180 - (bestNum - 1) * 6) + (bothPoints ? 35 : 0) + targetBonus;
 
     state.coins += coinsWon;
     state.tp += tpWon;
@@ -4939,6 +5102,7 @@
       teamPts,
       coinsWon,
       tpWon,
+      targetBonus,
       endSeasonMsg,
     };
     if (sfx) bestNum <= 3 ? sfx.win() : sfx.correct();
@@ -4946,7 +5110,47 @@
     saveState();
     updatePills();
     renderSeasonTab();
-    openPostRaceModal();
+    openCeremony();
+  }
+
+  function continueWeekend() {
+    clearOverlayHost();
+    seasonScreen = "hub";
+    if (state.raceIdx < 20) initRaceWeekend();
+    else rw = null;
+    renderSeasonTab();
+  }
+
+  function openCeremony() {
+    if (rw?.phase !== "finished" || !rw.finishSummary) return;
+    clearOverlayHost();
+    const s = rw.finishSummary;
+    const pos = rank => rank === "DNF" ? rank : "P" + rank;
+    const classified = rw.cars.filter(c => !c.dnf);
+    const podium = classified.slice(0, 3).map(c => ({...c, card:cardById.get(c.cardId)}));
+    const field = classified.sort((a,b) => b.laps - a.laps).slice(0,3);
+    window.F1Finale.show({
+      host:document.getElementById("rw-radio-host"), podium, field,
+      eventName:rw.circuit.short + " Grand Prix", lite:lowFx, radio:state.radio !== false,
+      summary:`D1 ${pos(s.d1Rank)}  ·  D2 ${pos(s.d2Rank)}  ·  +${s.teamPts} PTS${s.targetBonus ? "  ·  Target +40 TP" : ""}`,
+      onResults:openPostRaceModal, onNext:continueWeekend, nextText:state.raceIdx >= 20 ? "Season finale" : "Continue"
+    });
+  }
+
+  function previewPodium(id) {
+    const ids = [...new Set([id, "max_verstappen", "hamilton", "senna"])].slice(0, 3);
+    const podium = ids.map((key,i) => {
+      const card = cardById.get(key), kit = kitArt.get(card);
+      // Fictional exhibition gaps are only used by the optional finish camera.
+      return {card, key, preview:true, name:card.n, short:kit.code, team:kit.team, color:kit.suit[0],
+        gridPos:i + 1, laps:3 - [0,.148,.927][i] / 76, finalScore:3 - i / 50};
+    });
+    const venue = circuits.find(t => t.id === kitArt.get(podium[0].card).track);
+    window.F1Finale.show({
+      host:document.getElementById("rw-radio-host"), podium, field:podium, preview:true,
+      eventName:(venue?.short || "Interlagos") + " Grand Prix", lite:lowFx, radio:state.radio !== false,
+      summary:"Exhibition · No rewards", onResults:() => {}, onNext:() => showPreview(id), nextText:"Walkout"
+    });
   }
 
   function openPostRaceModal() {
@@ -4956,7 +5160,7 @@
 
     const s = rw.finishSummary;
     const c = rw.circuit;
-    const sorted = rw.cars.slice();
+    const sorted = rw.cars.filter(c => !c.dnf);
     const p1 = sorted[0];
     const p2 = sorted[1];
     const p3 = sorted[2];
@@ -5048,7 +5252,7 @@
               <div class="f1-pr-reward-box">
                 <span class="f1-brief-k">Training Points</span>
                 <span style="font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:700;color:#38d9c0;">+${s.tpWon} TP</span>
-                <span style="font-size:11px;color:#8f95a6;">Performance Lab Credit</span>
+                <span style="font-size:11px;color:#aab8ca;">${s.targetBonus ? "Includes +40 TP · " : "Missed target · "}${esc(rw.target.label)}</span>
               </div>
             </div>
 
@@ -5059,6 +5263,7 @@
             }
 
             <div class="f1-pr-actions">
+              <button type="button" class="f1-btn-secondary" id="f1-pr-replay">Replay podium</button>
               <button type="button" class="f1-btn-secondary" id="f1-pr-inspect">View Classification</button>
               <button type="button" class="f1-btn-start" id="f1-pr-continue" style="flex:0 0 auto;padding:10px 22px;">${state.raceIdx >= 20 ? `Season ${state.season} Finale →` : `Continue to Season Hub (R${state.raceIdx + 1}/20) →`}</button>
             </div>
@@ -5078,16 +5283,8 @@
         if (e.target === backdrop) closeModal();
       });
     }
-    const contBtn = document.getElementById("f1-pr-continue");
-    if (contBtn) {
-      contBtn.addEventListener("click", () => {
-        clearOverlayHost();
-        seasonScreen = "hub";
-        if (state.raceIdx < 20) initRaceWeekend();
-        else rw = null;
-        renderSeasonTab();
-      });
-    }
+    document.getElementById("f1-pr-replay").onclick = openCeremony;
+    document.getElementById("f1-pr-continue").onclick = continueWeekend;
   }
 
   function startNextSeason20() {
@@ -5116,8 +5313,8 @@
     const c2 = getEffectiveCard(state.d2);
     if (c1) map.set(c1.n, { name: c1.n, team: "Your F1 Team", color: "#38d9c0", pts: state.wdcPts[c1.n] || 0, isPlayer: true });
     if (c2) map.set(c2.n, { name: c2.n, team: "Your F1 Team", color: "#f5d061", pts: state.wdcPts[c2.n] || 0, isPlayer: true });
-    AI_RIVALS.forEach((ai) => {
-      ai.drivers.forEach((dn) => {
+    rivalGrid().forEach((ai) => {
+      ai.drivers.forEach(({name:dn}) => {
         if (!map.has(dn)) {
           map.set(dn, { name: dn, team: ai.team, color: ai.color, pts: state.wdcPts[dn] || 0, isPlayer: false });
         }
@@ -5125,7 +5322,10 @@
     });
     Object.entries(state.wdcPts || {}).forEach(([dn, pts]) => {
       if (!map.has(dn)) {
-        map.set(dn, { name: dn, team: "Your F1 Team", color: "#e10600", pts, isPlayer: true });
+        const formerRival = AI_RIVALS.find(ai => ai.drivers.includes(dn));
+        const reserve = ["V. Bottas","S. Pérez","N. Hülkenberg","G. Bortoleto"].includes(dn);
+        map.set(dn, { name:dn, team:formerRival?.team || (reserve ? "Reserve" : "Your F1 Team"),
+          color:formerRival?.color || (reserve ? "#939fb8" : "#e10600"), pts, isPlayer:!formerRival && !reserve });
       }
     });
     return [...map.values()].sort((a, b) => b.pts - a.pts || (b.isPlayer ? 1 : 0) - (a.isPlayer ? 1 : 0) || a.name.localeCompare(b.name));
@@ -5462,7 +5662,8 @@
       gapTxt = `+${car.qualiGap.toFixed(3)}`;
     } else if (phase === "racing" || phase === "finished") {
       const prevCar = sorted[idx - 1];
-      const intSec = prevCar && !prevCar.dnf ? Math.max(0.05, (prevCar.laps - car.laps) * 76) : Math.max(0, (leader.laps - car.laps) * 76);
+      const score = phase === "finished" ? "finalScore" : "laps";
+      const intSec = Math.max(0, ((prevCar && !prevCar.dnf ? prevCar : leader)[score] - car[score]) * 76);
       gapTxt = `+${intSec.toFixed(3)}`;
     } else {
       gapTxt = "—";
@@ -5527,6 +5728,17 @@
     const wetPct = Math.round(rw.wetness);
     const weatherTxt = wetPct >= 62 ? "HEAVY RAIN" : wetPct >= 26 ? "WET" : wetPct >= 14 ? "DAMP" : "DRY";
 
+    const move = rw.finalMove;
+    if (move) {
+      const ribbon = document.getElementById("ut-last-sector");
+      const {car, rival} = move;
+      if (ribbon && !car.dnf && !rival?.dnf) {
+        const delta = rival ? (car.laps - rival.laps) * 76 : move.gain * (1 - move.left / 4.5);
+        ribbon.hidden = false;
+        setText(ribbon, car.short + "  /  " + move.label + "  ·  " +
+          Math.abs(delta).toFixed(3) + " s " + (rival ? (delta >= 0 ? "ahead of " : "behind ") + rival.short : (delta >= 0 ? "gained" : "lost")));
+      } else if (ribbon) ribbon.hidden = true;
+    }
     const lapEl = document.getElementById("rw-lap-text");
     if (lapEl) setText(lapEl, `${rw.leaderLap} / ${rw.totalLaps}`);
     const wEl = document.getElementById("rw-live-weather");
@@ -5874,6 +6086,7 @@
           <div class="f1br-strategy-head">
             <div>
               <div class="f1br-card-kicker" style="margin-bottom:2px;">PRE-RACE TEAM STRATEGY</div>
+              <div class="ut-race-target">Target · ${esc(rw.target.label)} · +40 TP</div>
               <div class="f1br-tyre-est">
                 Est. Tyre Life: <span style="color:#ff5c5c;">Soft ~${softLaps}L</span> • <span style="color:#ffd43b;">Medium ~${medLaps}L</span> • <span style="color:#e2e6f0;">Hard ~${hardLaps}L</span> • Min ${rw.mandatoryStops} Pit${rw.mandatoryStops > 1 ? "s" : ""} &amp; 2 Dry Compounds
               </div>
@@ -6115,7 +6328,7 @@
              <button type="button" class="ctrl-btn primary" id="rw-next-gp" style="padding:6px 14px;font-size:12px;font-weight:700;background:#e10600;border-color:#e10600;">${state.raceIdx >= 20 ? `Season ${state.season} Finale →` : `Season Hub (Next: R${state.raceIdx + 1}/20) →`}</button>
            </div>`;
 
-    const top3 = sortedCars.slice(0, 3);
+    const top3 = sortedCars.filter(c => !c.dnf).slice(0, 3);
     const contextBar =
       rw.phase === "pre_quali"
         ? `<div class="f1-orders-strip">
@@ -6261,6 +6474,7 @@
               <span class="rw-radar-pill" style="border-radius:2px;font-weight:500;">MIN ${rw.mandatoryStops} PIT${rw.mandatoryStops > 1 ? "S" : ""} • 2 DRY</span>
             </div>
             <div class="f1tv-popup-host" id="rw-f1tv-popups"></div>
+            <div id="ut-last-sector" hidden></div>
             <div class="f1tv-pit-host" id="rw-pit-timers"></div>
             <div class="rw-broadcast-toast" id="rw-broadcast-toast" style="display:none;"></div>
           </div>
@@ -6667,59 +6881,80 @@
   let vaultFilter = "all"; // all | owned | locked
   let vaultLimit = 48;
 
+  let vaultSelection = "senna";
+  function showVaultExhibit(c, owned) {
+    const exhibit = document.getElementById("ut-exhibit");
+    if (!c) {
+      exhibit.innerHTML = '<div class="ut-empty">No matching drivers. Try another tier or clear your search.</div>';
+      return;
+    }
+    const kit = kitArt.get(c), tier = tiers[rarityOf(c)];
+    const driver = owned ? getEffectiveCard(c.id) : previewCard(c);
+    vaultSelection = c.id;
+    exhibit.style.setProperty("--paint", kit.shell[0]);
+    exhibit.innerHTML = `<div class="ut-museum">
+      <div class="ut-display">
+        <b aria-hidden="true">${esc(kit.number || kit.code)}</b>
+        <div class="ut-helmet">${kitArt.helmet(kit)}</div>
+        <span class="ut-tag" style="color:${tier.color}">${tier.label} · ${ratingOf(driver)} OVR</span>
+      </div>
+      <div class="ut-profile">
+        <div class="ut-byline">${studioBadge(c)} ${esc(c.nat)} · ${esc(kit.team)} · ${careerYears(c)}</div>
+        <h3>${esc(c.n)}</h3>
+        <div class="ut-medals"><b>${c.wdc}</b> Titles <b>${c.w}</b> Wins <b>${c.p}</b> Podiums</div>
+        ${kit.quote ? `<blockquote>“${esc(kit.quote)}”</blockquote>` : studioStats(driver)}
+        <div class="ut-actions">
+          <button id="vault-podium" class="ut-primary">▶ Podium</button>
+          <button id="vault-walkout">Walkout</button>
+          <button id="vault-showcase">Dossier ↗</button>
+        </div>
+        <small>${owned ? "In your collection" : "Unopened  ·  Preview only"}${!owned ? '  ·  <button id="vault-packs">Find in packs →</button>' : ""}</small>
+      </div>
+    </div>`;
+    document.getElementById("vault-podium").onclick = () => previewPodium(c.id);
+    document.getElementById("vault-walkout").onclick = () => showPreview(c.id);
+    document.getElementById("vault-showcase").onclick = () => openLegendShowcase(driver);
+    const packs = document.getElementById("vault-packs");
+    if (packs) packs.onclick = () => studioGo("packs");
+  }
+
   function renderVaultTab() {
     const ownedSet = new Set(state.club);
     const tierOrder = ["icon", "hero", "rare", "silver", "bronze"];
-    const tierStats = tierOrder.map((t) => {
-      const total = allCards.filter((c) => c.tier === t).length;
-      const have = allCards.filter((c) => c.tier === t && ownedSet.has(c.id)).length;
-      return { t, total, have };
+    const tierStats = tierOrder.map(t => {
+      const pool = pools[t];
+      return { t, total:pool.length, have:pool.filter(c => ownedSet.has(c.id)).length };
     });
-
-    const sennaCard = cardById.get("senna") || allCards.find((c) => c.tier === "icon");
-
-    contentEl.innerHTML = `
-      <div class="vault-header-bar">
-        <div>
-          <h3 style="font-size:15px;margin:0;">🏛️ F1 Card Museum &amp; Hall of Fame Vault <span style="color:#ffe066;">(${ownedSet.size} / ${allCards.length} Collected)</span></h3>
-          <small style="color:var(--text-secondary);">Inspect unlocked drivers &amp; trigger full-screen Legend WOW Showcases, or scout locked silhouettes still waiting in packs!</small>
-        </div>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <button type="button" class="ctrl-btn primary" id="vault-demo-legend" style="padding:6px 12px;font-size:12px;">👑 Demo Senna GOAT Showcase</button>
-        </div>
-      </div>
-
-      <div class="cq-card" style="max-width:100%;padding:8px 12px;gap:8px;flex-shrink:0;">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-          <div class="vault-tier-pills">
-            ${tierStats
-              .map(({ t, total, have }) => `<span class="vault-tier-chip" data-vault-chip="${t}" style="cursor:pointer;">${t === "icon" ? "👑" : t === "hero" ? "🟣" : t === "rare" ? "🔵" : t === "silver" ? "⚪" : "🟤"} ${t.toUpperCase()}: <strong>${have}/${total}</strong></span>`)
-              .join("")}
-          </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <input id="vault-search" type="text" value="${esc(vaultQuery)}" placeholder="Search name, code, team..." style="padding:5px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.16);background:rgba(0,0,0,0.4);color:#fff;font-size:12px;" />
-            <select id="vault-filter" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.16);background:rgba(16,16,22,0.9);color:#fff;font-size:12px;">
-              <option value="all" ${vaultFilter === "all" ? "selected" : ""}>All Cards</option>
-              <option value="owned" ${vaultFilter === "owned" ? "selected" : ""}>Owned Only ✓</option>
-              <option value="locked" ${vaultFilter === "locked" ? "selected" : ""}>Locked / Unopened 🔒</option>
+    contentEl.innerHTML = `<div class="ut-studio vault">
+      ${studioHeader("Card Vault","Hall of fame  /  Driver archive",
+        `<div class="ut-vault-count"><b>${ownedSet.size}</b> / ${allCards.length} collected
+          <div class="ut-meter"><i style="width:${100*ownedSet.size/allCards.length}%"></i></div></div>`)}
+      <nav class="ut-tiers" aria-label="Tier progress">
+        ${tierStats.map(({t,total,have}) => `<button data-vault-chip="${t}" style="--tier:${tiers[t].color}">
+          ${tiers[t].label}<span>${have} / ${total}</span></button>`).join("")}
+      </nav>
+      <div class="ut-gallery">
+        <section id="ut-exhibit"></section>
+        <section class="ut-library">
+          <div class="ut-filters">
+            <input id="vault-search" type="search" aria-label="Search collection" value="${esc(vaultQuery)}" placeholder="Search archive…" />
+            <select id="vault-filter" aria-label="Collection">
+              <option value="all">All drivers</option>
+              <option value="owned" ${vaultFilter === "owned" ? "selected" : ""}>Owned</option>
+              <option value="locked" ${vaultFilter === "locked" ? "selected" : ""}>Unopened</option>
             </select>
-            <select id="vault-tier" style="padding:5px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.16);background:rgba(16,16,22,0.9);color:#fff;font-size:12px;">
-              <option value="">All Tiers</option>
-              <option value="icon" ${vaultTier === "icon" ? "selected" : ""}>ICON &amp; GOAT (91+)</option>
-              <option value="hero" ${vaultTier === "hero" ? "selected" : ""}>HERO (84–90)</option>
-              <option value="rare" ${vaultTier === "rare" ? "selected" : ""}>RARE (75–83)</option>
-              <option value="silver" ${vaultTier === "silver" ? "selected" : ""}>SILVER (68–74)</option>
-              <option value="bronze" ${vaultTier === "bronze" ? "selected" : ""}>BRONZE (&lt;68)</option>
+            <select id="vault-tier" aria-label="Filter tier">
+              <option value="">All tiers</option>
+              ${tierOrder.map(t => `<option value="${t}" ${vaultTier === t ? "selected" : ""}>${t === "icon" ? "Icon & GOAT" : tiers[t].label}</option>`).join("")}
             </select>
           </div>
-        </div>
+          <div class="ut-archive">
+            <div id="vault-grid"></div>
+            <div class="fut-catalog-footer" id="vault-footer"></div>
+          </div>
+        </section>
       </div>
-
-      <div class="fut-scroll-pane">
-        <div class="fut-cards-grid" id="vault-grid"></div>
-        <div class="fut-catalog-footer" id="vault-footer"></div>
-      </div>
-    `;
+    </div>`;
 
     const gridEl = document.getElementById("vault-grid");
     const footerEl = document.getElementById("vault-footer");
@@ -6738,50 +6973,25 @@
         .sort((a, b) => b.baseOvr - a.baseOvr || b.w - a.w || a.n.localeCompare(b.n));
 
       const shown = list.slice(0, vaultLimit);
-      if (!shown.length) {
-        gridEl.innerHTML = `<div class="fut-empty-state">No drivers match your filter.</div>`;
-      } else {
-        gridEl.innerHTML = shown
-          .map((c) => {
-            const isOwned = ownedSet.has(c.id);
-            const eff = isOwned ? getEffectiveCard(c.id) : c;
-            const isLegend = c.tier === "icon";
-            if (isOwned) {
-              return `<div style="position:relative;cursor:pointer;" data-inspect-vault="${c.id}" title="Click for Fullscreen ${isLegend ? "Legend WOW Showcase" : "Card Inspector"}">
-                ${isLegend ? `<span class="vault-legend-badge">👑 LEGEND FX</span>` : ""}
-                ${renderCardHtml(eff)}
-              </div>`;
-            }
-            return `<div style="position:relative;cursor:pointer;" data-locked-vault="${c.id}" title="${isLegend ? "Click to preview Legend Hall of Fame Dossier!" : "Find in Pack Café or Brand Central"}">
-              ${renderCardHtml(c).replace('class="fut-card ', 'class="fut-card vault-locked ')}
-              <div class="vault-lock-overlay">
-                <span style="font-size:20px;">🔒</span>
-                <span style="font-size:10.5px;font-weight:900;letter-spacing:0.08em;color:#fff;">UNOPENED</span>
-                ${isLegend ? `<span style="font-size:9.5px;color:#ffe066;font-weight:800;">Click for Lore ✨</span>` : ""}
-              </div>
-            </div>`;
-          })
-          .join("");
-      }
-
-      bindHoloTilt(gridEl);
-      gridEl.querySelectorAll("[data-inspect-vault]").forEach((el) => {
-        el.addEventListener("click", () => {
-          const card = getEffectiveCard(el.dataset.inspectVault);
-          if (card) openLegendShowcase(card);
-        });
-      });
-      gridEl.querySelectorAll("[data-locked-vault]").forEach((el) => {
-        el.addEventListener("click", () => {
-          const card = cardById.get(el.dataset.lockedVault);
-          if (card && card.tier === "icon") {
-            openLegendShowcase(card);
-          } else {
-            if (typeof window.openPaddockGame === "function") window.openPaddockGame("fut", { futTab: "packs" });
-            else window.switchFutTab("packs");
-          }
-        });
-      });
+      const selected = shown.find(c => c.id === vaultSelection) || shown[0];
+      showVaultExhibit(selected, ownedSet.has(selected?.id));
+      contentEl.querySelectorAll("[data-vault-chip]").forEach(b =>
+        b.setAttribute("aria-pressed", String(b.dataset.vaultChip === vaultTier)));
+      gridEl.innerHTML = shown.map(c => `<button class="ut-entry" data-inspect-vault="${c.id}" aria-pressed="${c.id === vaultSelection}">
+        ${studioRarity(ownedSet.has(c.id) ? getEffectiveCard(c.id) : c)}
+        <span>${studioBadge(c)}</span>
+        <span>${esc(c.n)} <small>${esc(kitArt.get(c).team)} · ${careerYears(c)}</small></span>
+        <em>${ownedSet.has(c.id) ? "Owned ✓" : "Preview"}</em>
+      </button>`).join("") || '<div class="ut-empty">No drivers found</div>';
+      gridEl.onclick = e => {
+        const entry = e.target.closest("[data-inspect-vault]");
+        if (!entry) return;
+        const id = entry.dataset.inspectVault;
+        gridEl.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed","false");
+        entry.setAttribute("aria-pressed","true");
+        showVaultExhibit(cardById.get(id), ownedSet.has(id));
+        if (matchMedia("(max-width: 800px)").matches) document.getElementById("ut-exhibit").scrollIntoView({block:"start"});
+      };
 
       if (footerEl) {
         const rem = list.length - shown.length;
@@ -6801,8 +7011,6 @@
 
     renderVaultGrid();
 
-    const demoBtn = document.getElementById("vault-demo-legend");
-    if (demoBtn && sennaCard) demoBtn.addEventListener("click", () => openLegendShowcase(previewCard(sennaCard)));
     const vs = document.getElementById("vault-search");
     if (vs) vs.addEventListener("input", () => { vaultQuery = vs.value; vaultLimit = 48; renderVaultGrid(); });
     const vf = document.getElementById("vault-filter");
@@ -6844,6 +7052,7 @@
       contentEl.classList.toggle("is-season-screen", activeTab === "season");
       contentEl.classList.toggle("is-packs-screen", activeTab === "packs");
       contentEl.classList.toggle("is-camp-screen", activeTab === "club");
+      contentEl.classList.toggle("is-studio", ["squad","market","vault"].includes(activeTab));
     }
     if (activeTab !== "season") {
       weekend.suspend();
